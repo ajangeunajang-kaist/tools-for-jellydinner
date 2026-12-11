@@ -16,9 +16,15 @@ const googleSans = Google_Sans({
   adjustFontFallback: false,
 });
 
+const SITE_TITLE = "젤리디너 2027 지역투어 홍보물";
+const SITE_DESC = "지역 공연장 포스터, 웹전단 제작하기";
+
 export const metadata: Metadata = {
-  title: "KNCDC Promo Templates",
-  description: "국립현대무용단 지역 투어 홍보물(포스터·웹전단) 편집기 — 텍스트 편집, 이미지 교체, 웹·인쇄용 다운로드",
+  title: { default: SITE_TITLE, template: "%s · Tools for Jelly Dinner" },
+  description: SITE_DESC,
+  // the image itself comes from app/opengraph-image.jpg and app/twitter-image.jpg
+  openGraph: { title: SITE_TITLE, description: SITE_DESC, type: "website", locale: "ko_KR" },
+  twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESC },
   formatDetection: { telephone: false, email: false, address: false },
 };
 

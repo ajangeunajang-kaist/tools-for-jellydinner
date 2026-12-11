@@ -89,8 +89,8 @@ export async function buildPosterPdf(data: PosterData, size: PrintSize, node: HT
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   doc.setTitle(data.boxes[0]?.text.split("\n").join(" ") || "Poster");
-  doc.setCreator("KNCDC Promo Templates");
-  doc.setProducer("KNCDC Promo Templates (pdf-lib)");
+  doc.setCreator("Tools for Jelly Dinner");
+  doc.setProducer("Tools for Jelly Dinner (pdf-lib)");
 
   const page = doc.addPage([pageW, pageH]);
   page.setBleedBox(0, 0, pageW, pageH);
