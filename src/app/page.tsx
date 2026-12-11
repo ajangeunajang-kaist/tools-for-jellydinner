@@ -12,16 +12,21 @@ const CARDS = [
     title: "웹전단",
     img: "/landing/flyer.jpg",
   },
+  {
+    href: "/cardnews",
+    title: "카드뉴스",
+    img: "/landing/cardnews.jpg",
+  },
 ];
 
 export default function Home() {
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-5 py-10 sm:px-8 sm:py-14">
+    <div className="flex w-full flex-1 flex-col px-5 py-10 sm:px-8 sm:py-14">
       <header>
         <h1 className="text-lg font-semibold">국립현대무용단 젤리디너 Jelly Dinner<br />2027 지역투어 홍보물 디자인</h1>
       </header>
 
-      <div className="mt-10 grid gap-6 sm:grid-cols-2">
+      <div className="mt-10 grid grid-cols-[repeat(auto-fill,minmax(280px,440px))] gap-6">
         {CARDS.map((c) => (
           <Link
             key={c.href}

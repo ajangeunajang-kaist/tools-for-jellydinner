@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Google_Sans, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
+import SpinningFavicon from "@/components/SpinningFavicon";
 
 const plexMono = IBM_Plex_Mono({
   variable: "--font-plex-mono",
@@ -17,7 +18,7 @@ const googleSans = Google_Sans({
 });
 
 const SITE_TITLE = "젤리디너 2027 지역투어 홍보물";
-const SITE_DESC = "지역 공연장 포스터, 웹전단 제작하기";
+const SITE_DESC = "지역 공연 포스터, 웹전단, 카드뉴스 제작하기";
 
 export const metadata: Metadata = {
   title: { default: SITE_TITLE, template: "%s · Tools for Jelly Dinner" },
@@ -31,7 +32,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko" className={`${plexMono.variable} ${googleSans.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        <SpinningFavicon />
+        {children}
+      </body>
     </html>
   );
 }
