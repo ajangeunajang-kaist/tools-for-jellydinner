@@ -7,6 +7,7 @@ Writes to public/programbook/:
                    the Coming Next poster on page 20 is removed — the editor draws it on top)
   base-web.pdf     same, images downsampled to 150dpi
   pNN.jpg          preview images of pages 2–20 (trim box only)
+                   (page 19's credits text and heading rules are removed — the editor draws them)
   coming-next.jpg  the default Coming Next poster
 And public/landing/programbook.jpg (home page card).
 """
@@ -45,6 +46,7 @@ def main(src: str):
     (OUT / "geometry.json").write_text(json.dumps({k: [round(v, 3) for v in vs] for k, vs in geo.items()}, indent=2) + "\n")
 
     last.delete_image(NEXT_XREF)
+    strip_credits(doc[18])
     doc.delete_page(0)  # cover
     doc.save(OUT / "base-print.pdf", garbage=4, deflate=True)
 
@@ -68,6 +70,21 @@ def main(src: str):
     web = pymupdf.open(OUT / "base-print.pdf")
     downsample(web, dpi=150)
     web.save(OUT / "base-web.pdf", garbage=4, deflate=True)
+
+
+# Page 19 credits: the editor draws this text (and the rules under the column headings) itself.
+CREDITS_TEXT = pymupdf.Rect(70, 84, 463, 646)  # inside the white box, above the page number
+CREDITS_RULES = [pymupdf.Rect(80, 106, 262, 109.5), pymupdf.Rect(270, 106, 452, 109.5), pymupdf.Rect(270, 506, 452, 509.5)]
+
+
+def strip_credits(page: pymupdf.Page):
+    for r in CREDITS_RULES:
+        page.add_redact_annot(r, fill=False)
+    page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED, text=pymupdf.PDF_REDACT_TEXT_NONE)
+    page.add_redact_annot(CREDITS_TEXT, fill=False)
+    page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE, text=pymupdf.PDF_REDACT_TEXT_REMOVE)
+    left = [b for b in page.get_text("words") if CREDITS_TEXT.contains(pymupdf.Rect(b[:4]))]
+    assert not left, left
 
 
 def downsample(doc: pymupdf.Document, dpi: int):

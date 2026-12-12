@@ -1,19 +1,22 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element */
-import { forwardRef, useEffect, useRef, useState } from "react";
+import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import { get, set } from "idb-keyval";
 import Poster from "./Poster";
 import { download, loadImageFile } from "@/lib/image";
 import { BLEED_MM, DEFAULT_POSTER, POSTER_STORE_KEY, normalizePoster, type PosterData } from "@/lib/poster";
+import { CREDITS_COLOR, CREDITS_FONT, RULE_WIDTH, canvasMeasure, layoutCredits, type CreditsLayout } from "@/lib/credits";
 import {
   COVER_CANVAS,
+  CREDITS_PAGE,
   DEFAULT_NEXT,
   DEFAULT_PROGRAMBOOK,
   GUTTER,
   NEXT_SLOT,
   PAGE_COUNT,
   PAGE_H,
+  PAGE_VIEWBOX,
   PAGE_W,
   STORE_KEY,
   TRIM_MM,
@@ -24,7 +27,7 @@ import {
   type PdfMode,
   type ProgramBookData,
 } from "@/lib/programbook";
-import { DownloadIcon, EditorHeader, FileInput, Footer, Section, btnCls, primaryBtnCls } from "./ui";
+import { DownloadIcon, EditorHeader, Field, FileInput, Footer, Section, btnCls, inputCls, primaryBtnCls } from "./ui";
 
 const ZOOM_MIN = 0.1;
 const ZOOM_MAX = 1.5;
@@ -44,8 +47,28 @@ const Cover = forwardRef<HTMLDivElement, { data: ProgramBookData; poster: Poster
   );
 });
 
-function Page({ n, data, poster, coverRef }: { n: number; data: ProgramBookData; poster: PosterData; coverRef: React.Ref<HTMLDivElement> }) {
-  const field = n === 1 ? "cover" : n === PAGE_COUNT ? "next" : undefined;
+const EMPTY_LAYOUT: CreditsLayout = { texts: [], rules: [], overflow: [] };
+
+/** Page 19's credits, drawn in PDF points straight from the shared layout. */
+function Credits({ layout }: { layout: CreditsLayout }) {
+  return (
+    <svg viewBox={PAGE_VIEWBOX} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} aria-hidden>
+      {layout.rules.map((r, i) => (
+        <line key={`r${i}`} x1={r.x1} x2={r.x2} y1={r.y} y2={r.y} stroke={CREDITS_COLOR} strokeWidth={RULE_WIDTH} />
+      ))}
+      <g fill={CREDITS_COLOR} fontFamily={CREDITS_FONT.family} fontWeight={CREDITS_FONT.weight} fontSize={CREDITS_FONT.size} style={{ fontKerning: "none", whiteSpace: "pre" }}>
+        {layout.texts.map((t, i) => (
+          <text key={i} x={t.x} y={t.y}>
+            {t.text}
+          </text>
+        ))}
+      </g>
+    </svg>
+  );
+}
+
+function Page({ n, data, poster, coverRef, credits }: { n: number; data: ProgramBookData; poster: PosterData; coverRef: React.Ref<HTMLDivElement>; credits: CreditsLayout }) {
+  const field = n === 1 ? "cover" : n === PAGE_COUNT ? "next" : n === CREDITS_PAGE ? "credits-0" : undefined;
   return (
     <div data-field={field} style={{ position: "relative", width: PAGE_W, height: PAGE_H, overflow: "hidden", background: "#fff", cursor: field ? "pointer" : undefined }}>
       {n === 1 ? (
@@ -53,6 +76,7 @@ function Page({ n, data, poster, coverRef }: { n: number; data: ProgramBookData;
       ) : (
         <img src={pageSrc(n)} alt="" style={fill} />
       )}
+      {n === CREDITS_PAGE && <Credits layout={credits} />}
       {n === PAGE_COUNT && (
         <div style={{ position: "absolute", left: NEXT_SLOT.x, top: NEXT_SLOT.y, width: NEXT_SLOT.w, height: NEXT_SLOT.h, overflow: "hidden" }}>
           <img src={data.next.src ?? DEFAULT_NEXT} alt="" style={fill} />
@@ -69,6 +93,17 @@ export default function ProgramBookEditor() {
   const [status, setStatus] = useState("");
   const coverRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
+  /* credits: laid out once the font is in, so the preview and the PDF break lines the same way */
+  const [fontReady, setFontReady] = useState(false);
+  useEffect(() => {
+    document.fonts
+      .load(`${CREDITS_FONT.weight} 16px ${CREDITS_FONT.family}`, "가A")
+      .catch(() => {})
+      .finally(() => setFontReady(true));
+  }, []);
+  const credits = useMemo(() => (fontReady ? layoutCredits(data.credits, canvasMeasure()) : EMPTY_LAYOUT), [data.credits, fontReady]);
+  const setCredit = (i: number, v: string) => setData((d) => ({ ...d, credits: i === 0 ? [v, d.credits[1]] : [d.credits[0], v] }));
+
   const [fitScale, setFitScale] = useState(0.4);
   const [zoom, setZoom] = useState<number | null>(null); // null = fit one spread to the preview column
   const scale = zoom ?? fitScale;
@@ -127,7 +162,7 @@ export default function ProgramBookEditor() {
     setStatus("PDF를 만드는 중…");
     try {
       await document.fonts.ready;
-      const bytes = await buildProgramBookPdf({ mode, data, poster, coverNode: coverRef.current, onProgress: setStatus });
+      const bytes = await buildProgramBookPdf({ mode, data, poster, coverNode: coverRef.current, credits, onProgress: setStatus });
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
       const size = mode === "print" ? `${TRIM_MM.w + BLEED_MM * 2}x${TRIM_MM.h + BLEED_MM * 2}mm_도련${BLEED_MM}mm` : `펼침면_${TRIM_MM.w * 2}x${TRIM_MM.h}mm`;
       download(url, `젤리디너_프로그램북_${mode === "print" ? "인쇄용" : "웹용"}_${size}.pdf`);
@@ -183,12 +218,44 @@ export default function ProgramBookEditor() {
           />
         </Section>
 
+        <Section title={`크레딧 (${CREDITS_PAGE}쪽)`}>
+          <p className="text-[11px] leading-snug text-neutral-400">
+            # 제목
+            <br />
+            역할 [Tab] 이름
+          </p>
+          {(["왼쪽 단", "오른쪽 단"] as const).map((label, i) => (
+            <Field key={label} label={label}>
+              <textarea
+                id={`credits-${i}`}
+                className={`${inputCls} font-[inherit] leading-relaxed`}
+                style={{ tabSize: 14 }}
+                rows={Math.min(24, data.credits[i].split("\n").length + 1)}
+                value={data.credits[i]}
+                onChange={(e) => setCredit(i, e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Tab" || e.shiftKey || e.nativeEvent.isComposing) return;
+                  e.preventDefault(); // Tab separates role and name instead of leaving the field
+                  const el = e.currentTarget;
+                  const { selectionStart: a, selectionEnd: b, value } = el;
+                  setCredit(i, value.slice(0, a) + "\t" + value.slice(b));
+                  requestAnimationFrame(() => el.setSelectionRange(a + 1, a + 1));
+                }}
+              />
+              {credits.overflow.includes(i) && <span className="block text-xs text-amber-600">글이 박스 아래로 넘쳐요. 내용을 줄여 주세요.</span>}
+            </Field>
+          ))}
+          <button className={btnCls} onClick={() => setData((d) => ({ ...d, credits: DEFAULT_PROGRAMBOOK.credits }))}>
+            원래 크레딧으로 되돌리기
+          </button>
+        </Section>
+
         <Section title="다운로드">
-          <button className={primaryBtnCls} disabled={!!busy} onClick={() => exportPdf("web")}>
+          <button className={primaryBtnCls} disabled={!!busy || !fontReady} onClick={() => exportPdf("web")}>
             <DownloadIcon busy={busy === "web"} />
             웹용 PDF
           </button>
-          <button className={primaryBtnCls} disabled={!!busy} onClick={() => exportPdf("print")}>
+          <button className={primaryBtnCls} disabled={!!busy || !fontReady} onClick={() => exportPdf("print")}>
             <DownloadIcon busy={busy === "print"} />
             인쇄용 PDF (도련 {BLEED_MM}mm)
           </button>
@@ -221,7 +288,7 @@ export default function ProgramBookEditor() {
                   <div key={i} style={{ width: PAGE_W * scale, height: PAGE_H * scale }} className={n ? "shadow-sm" : ""}>
                     {n && (
                       <div style={{ width: PAGE_W, transform: `scale(${scale})`, transformOrigin: "top left" }}>
-                        <Page n={n} data={data} poster={poster} coverRef={coverRef} />
+                        <Page n={n} data={data} poster={poster} coverRef={coverRef} credits={credits} />
                       </div>
                     )}
                   </div>

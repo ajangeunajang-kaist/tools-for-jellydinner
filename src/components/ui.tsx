@@ -124,11 +124,18 @@ export function EditorHeader({ title, desc }: { title?: string; desc?: string })
 
 export const PROJECT_TITLE = "Design Tools for Jelly Dinner";
 
-export function Footer({ className = "" }: { className?: string }) {
+/** `inquiriesFirst`: put the Inquiries line on top (home page). */
+export function Footer({ className = "", inquiriesFirst = false }: { className?: string; inquiriesFirst?: boolean }) {
+  const inquiries = (
+    <p>
+      Inquiries <span className="font-symbol">☞</span> cooperativeblue@gmail.com
+    </p>
+  );
   return (
     <footer className={`space-y-0.5 font-sans text-sm text-neutral-500 ${className}`}>
+      {inquiriesFirst && inquiries}
       <p><span className="font-symbol">©</span> 2026. (cooperative) Blue. {PROJECT_TITLE}. All rights reserved.</p>
-      <p>Inquiries <span className="font-symbol">☞</span> cooperativeblue@gmail.com</p>
+      {!inquiriesFirst && inquiries}
       <p>Design and Developed by <a href="https://www.ajangeunajang.com/" target="_blank" rel="noreferrer" className="border-b border-dotted pb-px">Euna Jang</a></p>
     </footer>
   );

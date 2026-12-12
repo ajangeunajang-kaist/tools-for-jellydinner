@@ -49,7 +49,7 @@ export default function Home() {
         ))}
       </div>
 
-      <Footer className="mt-auto pt-14" />
+      <Footer className="mt-auto pt-14" inquiriesFirst />
     </div>
   );
 }

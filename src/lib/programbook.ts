@@ -1,12 +1,14 @@
-import { PDFDocument, rgb, clip, endPath, popGraphicsState, pushGraphicsState, rectangle, type PDFPage } from "pdf-lib";
+import fontkit from "@pdf-lib/fontkit";
+import { PDFDocument, cmyk, rgb, clip, endPath, popGraphicsState, pushGraphicsState, rectangle, type PDFPage } from "pdf-lib";
 import geometry from "../../public/programbook/geometry.json";
 import { fetchBytes } from "./image";
 import { BLEED_MM, REF_W, canvasForTrim, type PosterData } from "./poster";
 import { buildPosterPdf } from "./posterPdf";
+import { CREDITS_FONT, DEFAULT_CREDITS, RULE_WIDTH, type CreditsLayout, type CreditsText } from "./credits";
 
 /* 국립현대무용단 〈젤리디너〉 프로그램북 — 160×240mm, 20쪽.
  * Pages 2–20 come from the InDesign PDF (public/programbook/base-*.pdf, built by scripts/programbook-assets.py).
- * Only the cover (page 1) and the Coming Next poster on page 20 can be replaced. */
+ * Only the cover (page 1), the credits on page 19 and the Coming Next poster on page 20 can be changed. */
 
 export const STORE_KEY = "kncdc-programbook-v1";
 export const TRIM_MM = { w: 160, h: 240 };
@@ -28,6 +30,8 @@ export const NEXT_SLOT = {
   h: (sh / th) * PAGE_H,
 };
 export const DEFAULT_NEXT = "/programbook/coming-next.jpg";
+/** SVG viewBox that maps PDF points (y from the media top) onto one page's trim area. */
+export const PAGE_VIEWBOX = `${tx} ${geometry.media[1] - ty - th} ${tw} ${th}`;
 
 export type ProgramBookData = {
   version: 1;
@@ -35,13 +39,18 @@ export type ProgramBookData = {
   cover: { src: string | null };
   /** null → the default Coming Next poster */
   next: { src: string | null };
+  /** page 19, left and right column (see lib/credits.ts for the format) */
+  credits: CreditsText;
 };
-export const DEFAULT_PROGRAMBOOK: ProgramBookData = { version: 1, cover: { src: null }, next: { src: null } };
+export const CREDITS_PAGE = 19;
+export const DEFAULT_PROGRAMBOOK: ProgramBookData = { version: 1, cover: { src: null }, next: { src: null }, credits: DEFAULT_CREDITS };
 
 export function normalizeProgramBook(d: unknown): ProgramBookData {
   const x = d as Partial<ProgramBookData> | null;
   if (!x || x.version !== 1) return DEFAULT_PROGRAMBOOK;
-  return { version: 1, cover: { src: x.cover?.src ?? null }, next: { src: x.next?.src ?? null } };
+  const credits: CreditsText =
+    Array.isArray(x.credits) && x.credits.length === 2 && x.credits.every((c) => typeof c === "string") ? [x.credits[0], x.credits[1]] : DEFAULT_CREDITS;
+  return { version: 1, cover: { src: x.cover?.src ?? null }, next: { src: x.next?.src ?? null }, credits };
 }
 
 export const pageSrc = (n: number) => `/programbook/p${String(n).padStart(2, "0")}.jpg`;
@@ -96,9 +105,11 @@ export async function buildProgramBookPdf(opts: {
   poster: PosterData;
   /** the rendered cover poster (needed when the cover is the live poster) */
   coverNode: HTMLElement | null;
+  /** page 19 credits, laid out in the browser (layoutCredits) so the PDF breaks lines like the preview */
+  credits: CreditsLayout;
   onProgress?: (msg: string) => void;
 }) {
-  const { mode, data, poster, coverNode, onProgress } = opts;
+  const { mode, data, poster, coverNode, credits, onProgress } = opts;
   const doc = await PDFDocument.create();
   doc.setTitle("국립현대무용단 어린이 무용 〈젤리디너〉 프로그램북");
   doc.setCreator("Design Tools for Jelly Dinner");
@@ -134,7 +145,16 @@ export async function buildProgramBookPdf(opts: {
     setBoxes(p, tx, ty, mode);
   }
 
-  /* 3. Coming Next poster on the last page */
+  /* 3. credits on page 19 — live text */
+  doc.registerFontkit(fontkit);
+  const font = await doc.embedFont(await fetchBytes(CREDITS_FONT.file), { subset: false });
+  const creditsPage = pages[CREDITS_PAGE - 2];
+  const mediaH = geometry.media[1];
+  const ink = cmyk(0, 0, 0, 1);
+  for (const t of credits.texts) creditsPage.drawText(t.text, { x: t.x, y: mediaH - t.y, size: CREDITS_FONT.size, font, color: ink });
+  for (const r of credits.rules) creditsPage.drawLine({ start: { x: r.x1, y: mediaH - r.y }, end: { x: r.x2, y: mediaH - r.y }, thickness: RULE_WIDTH, color: ink });
+
+  /* 4. Coming Next poster on the last page */
   const last = pages[pages.length - 1];
   const nextImg = await embedRaster(doc, data.next.src ?? DEFAULT_NEXT);
   const slot = { x: sx, y: sy, w: sw, h: sh };
