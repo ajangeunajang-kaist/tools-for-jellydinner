@@ -17,6 +17,11 @@ const CARDS = [
     title: "카드뉴스",
     img: "/landing/cardnews.jpg",
   },
+  {
+    href: "/programbook",
+    title: "프로그램북",
+    img: "/landing/programbook.jpg",
+  },
 ];
 
 export default function Home() {
@@ -26,7 +31,7 @@ export default function Home() {
         <h1 className="[font-family:var(--font-template)] text-lg font-semibold">국립현대무용단 젤리디너 Jelly Dinner<br />2027 지역투어 홍보물 디자인</h1>
       </header>
 
-      <div className="mt-10 grid grid-cols-2 gap-3 sm:gap-6 md:grid-cols-[repeat(3,minmax(0,440px))]">
+      <div className="mt-10 grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-[repeat(4,minmax(0,440px))]">
         {CARDS.map((c) => (
           <Link
             key={c.href}

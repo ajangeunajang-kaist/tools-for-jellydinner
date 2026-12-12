@@ -152,9 +152,13 @@ export function canvasFor(f: Format): { w: number; h: number; bleed: number } {
     const k = kw <= kh ? kw : Math.sqrt(kw * kh);
     return { w: W / k, h: H / k, bleed: 0 };
   }
-  const s = PRINT_SIZES[f.size];
-  const perMm = REF_W / s.w;
-  return { w: REF_W, h: s.h * perMm, bleed: BLEED_MM * perMm };
+  return canvasForTrim(PRINT_SIZES[f.size]);
+}
+
+/** Print canvas for any trim size in mm (design width REF_W) with BLEED_MM on every side. */
+export function canvasForTrim(trim: { w: number; h: number }) {
+  const perMm = REF_W / trim.w;
+  return { w: REF_W, h: trim.h * perMm, bleed: BLEED_MM * perMm };
 }
 
 /** Where the illustration lands on the full canvas (including bleed), in design px. */

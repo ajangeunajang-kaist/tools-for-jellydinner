@@ -3,6 +3,8 @@ import fontkit from "@pdf-lib/fontkit";
 import { fetchBytes } from "./image";
 import { BLEED_MM, BOX_STYLE, boxBorder, LENS, PRINT_SIZES, VECTOR_CMYK, bgImage, bgRect, lensRect, logoRect, type ImgRef, type PosterData, type PrintSize } from "./poster";
 
+export type TrimMm = { w: number; h: number };
+
 const MM = 72 / 25.4;
 
 /** #RRGGBB → CMYK (0..1). Black/white and our own artwork colours map to clean print values. */
@@ -77,8 +79,13 @@ function segmentByFont(str: string, ko: boolean, hasLatin: (cp: number) => boole
  * Build the print PDF. Geometry comes from the rendered poster DOM (so the PDF matches the preview exactly);
  * text stays live vector text in Pretendard Bold, boxes are vector, the illustration is a 300dpi CMYK JPEG.
  */
-export async function buildPosterPdf(data: PosterData, size: PrintSize, node: HTMLElement, canvas: { w: number; h: number; bleed: number }) {
-  const trim = PRINT_SIZES[size];
+export async function buildPosterPdf(
+  data: PosterData,
+  trim: TrimMm,
+  node: HTMLElement,
+  canvas: { w: number; h: number; bleed: number },
+  opts: { bg?: "print" | "web" } = {},
+) {
   const pageW = (trim.w + BLEED_MM * 2) * MM;
   const pageH = (trim.h + BLEED_MM * 2) * MM;
   const CW = canvas.w + canvas.bleed * 2;
@@ -89,8 +96,8 @@ export async function buildPosterPdf(data: PosterData, size: PrintSize, node: HT
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   doc.setTitle(data.boxes[0]?.text.split("\n").join(" ") || "Poster");
-  doc.setCreator("Tools for Jelly Dinner");
-  doc.setProducer("Tools for Jelly Dinner (pdf-lib)");
+  doc.setCreator("Design Tools for Jelly Dinner");
+  doc.setProducer("Design Tools for Jelly Dinner (pdf-lib)");
 
   const page = doc.addPage([pageW, pageH]);
   page.setBleedBox(0, 0, pageW, pageH);
@@ -99,7 +106,7 @@ export async function buildPosterPdf(data: PosterData, size: PrintSize, node: HT
   /* 1. illustration */
   const builtin = bgImage(data);
   const bg = bgRect(data, CW, CH, builtin);
-  const bgImg = await embedRaster(doc, builtin.print);
+  const bgImg = await embedRaster(doc, opts.bg === "web" ? builtin.src : builtin.print);
   page.drawImage(bgImg, { x: bg.x * k, y: Y(bg.y + bg.h), width: bg.w * k, height: bg.h * k });
 
   /* 2. logo */

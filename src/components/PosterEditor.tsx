@@ -219,7 +219,7 @@ export default function PosterEditor() {
     setStatus("PDF를 만드는 중… (일러스트 원본을 받느라 몇 초 걸려요)");
     try {
       await document.fonts.ready;
-      const bytes = await buildPosterPdf(data, printSize, node, canvas);
+      const bytes = await buildPosterPdf(data, PRINT_SIZES[printSize], node, canvas);
       const url = URL.createObjectURL(
         new Blob([bytes as BlobPart], { type: "application/pdf" }),
       );

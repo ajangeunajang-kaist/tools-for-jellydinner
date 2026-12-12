@@ -17,15 +17,16 @@ const googleSans = Google_Sans({
   adjustFontFallback: false,
 });
 
+const SITE_DESC = "젤리디너 포스터, 웹전단, 카드뉴스, 프로그램북 제작";
 const SITE_TITLE = "젤리디너 2027 지역투어 홍보물";
-const SITE_DESC = "지역 공연 포스터, 웹전단, 카드뉴스 제작하기";
+const OG_TITLE = "젤리디너 2027 지역투어 홍보물 디자인";
 
 export const metadata: Metadata = {
-  title: { default: SITE_TITLE, template: "%s · Tools for Jelly Dinner" },
+  title: { default: SITE_TITLE, template: `%s · ${SITE_TITLE}` },
   description: SITE_DESC,
   // the image itself comes from app/opengraph-image.jpg and app/twitter-image.jpg
-  openGraph: { title: SITE_TITLE, description: SITE_DESC, type: "website", locale: "ko_KR" },
-  twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESC },
+  openGraph: { title: OG_TITLE, description: SITE_DESC, type: "website", locale: "ko_KR" },
+  twitter: { card: "summary_large_image", title: OG_TITLE, description: SITE_DESC },
   formatDetection: { telephone: false, email: false, address: false },
 };
 
