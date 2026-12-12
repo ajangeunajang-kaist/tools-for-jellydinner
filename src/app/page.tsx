@@ -21,12 +21,12 @@ const CARDS = [
 
 export default function Home() {
   return (
-    <div className="flex w-full flex-1 flex-col px-5 py-10 sm:px-8 sm:py-14">
+    <div className="flex w-full flex-1 flex-col p-5 sm:p-8">
       <header>
-        <h1 className="text-lg font-semibold">국립현대무용단 젤리디너 Jelly Dinner<br />2027 지역투어 홍보물 디자인</h1>
+        <h1 className="[font-family:var(--font-template)] text-lg font-semibold">국립현대무용단 젤리디너 Jelly Dinner<br />2027 지역투어 홍보물 디자인</h1>
       </header>
 
-      <div className="mt-10 grid grid-cols-[repeat(auto-fill,minmax(280px,440px))] gap-6">
+      <div className="mt-10 grid grid-cols-2 gap-3 sm:gap-6 md:grid-cols-[repeat(3,minmax(0,440px))]">
         {CARDS.map((c) => (
           <Link
             key={c.href}
@@ -37,8 +37,8 @@ export default function Home() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={c.img} alt="" className="h-full w-full object-cover object-top transition duration-300 group-hover:scale-[1.02]" />
             </div>
-            <div className="p-5">
-              <p className="text-base font-semibold">{c.title}</p>
+            <div className="p-3 sm:p-5">
+              <p className="text-sm font-semibold sm:text-base">{c.title}</p>
             </div>
           </Link>
         ))}
