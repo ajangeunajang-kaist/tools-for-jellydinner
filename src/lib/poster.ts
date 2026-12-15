@@ -37,11 +37,22 @@ export type PosterBox = {
   dy: number; // distance from the anchored canvas edge (top or bottom) to the box
 };
 
+/** Fixed placement of the second lens: offset from its base spot (design px), rotation (degrees,
+ *  clockwise, around the white circle's centre) and scale. Not user-editable. */
+const LENS2_POS = { dx: -12, dy: -32, rot: 126, scale: 0.9 };
+/** Extra-logo size, relative to its default fit inside the white circle. */
+export const LOGO2_SCALE_RANGE = [0.3, 2.5] as const;
+
 export type PosterData = {
   version: 1;
   bg: { id: BgId; zoom: number; panX: number; panY: number };
+  /** always DEFAULT_LOGO (fixed) */
   logo: ImgRef | null;
   logoPos: LogoPos;
+  /** optional extra logo — sits in a second lens hanging under the first */
+  logo2: ImgRef | null;
+  /** size of the extra logo relative to its default fit (it is cropped to the lens's white circle) */
+  logo2Scale: number;
   boxes: PosterBox[];
 };
 
@@ -94,6 +105,8 @@ export const DEFAULT_POSTER: PosterData = {
   bg: { id: "simple", zoom: 1, panX: 0, panY: 0 },
   logo: DEFAULT_LOGO,
   logoPos: DEFAULT_LOGO_POS,
+  logo2: null,
+  logo2Scale: 1,
   boxes: [
     {
       id: "title",
@@ -180,6 +193,44 @@ export function lensRect(canvas: { w: number; h: number; bleed: number }) {
   const right = canvas.bleed + canvas.w; // trim right edge
   return { x: right + LENS.right - LENS.w, y: canvas.bleed + LENS.top, w: LENS.w, h: LENS.h };
 }
+// Second lens (lens2.svg): a plain ring, drawn at the same scale as the first lens's ring and hanging just
+// under it (its ring overlapping the first a little). It is drawn behind the first lens.
+const LENS_UNIT = LENS_W / 217.66; // design px per lens.svg unit (lens2.svg uses the same unit size)
+export const LENS2: ImgRef = { src: "/poster/lens2.svg?v=2", w: 224.1 * LENS_UNIT, h: 223 * LENS_UNIT, vector: true };
+// lens2.svg's outer ring (Ø 213.7) starts at this offset inside its viewBox (margin so the outline isn't cut)
+const LENS2_ART = { x: 6.6, y: 4.5, d: 213.7 };
+// where the first lens's ring sits inside lens.svg (outer ring 2..216 × 114..328 units)
+const RING1 = { cx: 109, cy: 221, bottom: 328 };
+export const LENS2_DY = -6; // second ring's top relative to the first ring's bottom: overlapping a little
+export const LENS2_DX = -32; // further in from the right edge than the first lens
+const clamp = (v: number, [a, b]: readonly [number, number], fallback = 0) => Math.min(b, Math.max(a, Number.isFinite(v) ? v : fallback));
+/** Centre of lens2.svg's white circle (units) — the pivot for rotation and scale, and the logo's centre. */
+const LENS2_PIVOT = { x: 115.6, y: 120.3 };
+const LENS2_INNER_D = 158; // crop circle: the white circle (Ø 167.1 path, 4-unit stroke centred on it) with a little white left inside the outline, lens2.svg units
+/** Second lens box (already scaled) plus the pivot (white circle's centre) and rotation, design px. */
+export function lens2Rect(canvas: { w: number; h: number; bleed: number }) {
+  const r = lensRect(canvas);
+  const p = LENS2_POS;
+  // unscaled box: centred under the first ring, its top at the first ring's bottom (+ LENS2_DY)
+  const x0 = r.x + (RING1.cx - LENS2_ART.d / 2 - LENS2_ART.x) * LENS_UNIT + LENS2_DX + p.dx;
+  const y0 = r.y + (RING1.bottom - LENS2_ART.y) * LENS_UNIT + LENS2_DY + p.dy;
+  const cx = x0 + LENS2_PIVOT.x * LENS_UNIT;
+  const cy = y0 + LENS2_PIVOT.y * LENS_UNIT;
+  return { x: cx - (cx - x0) * p.scale, y: cy - (cy - y0) * p.scale, w: LENS2.w * p.scale, h: LENS2.h * p.scale, cx, cy, rot: p.rot, scale: p.scale };
+}
+/** The extra logo, centred in the second lens's white circle and cropped to it (`clip`: that circle). */
+export function logo2Rect(data: PosterData, canvas: { w: number; h: number; bleed: number }) {
+  const img = data.logo2;
+  if (!img) return null;
+  const { cx, cy, scale } = lens2Rect(canvas);
+  const D = LENS2_INNER_D * LENS_UNIT * scale;
+  // default fit with some air (diagonal ≤ 80% of the inner diameter, no side over 66%), times the user's size
+  const k = Math.min((0.8 * D) / Math.hypot(img.w, img.h), (0.66 * D) / Math.max(img.w, img.h)) * clamp(data.logo2Scale ?? 1, LOGO2_SCALE_RANGE, 1);
+  const w = img.w * k;
+  const h = img.h * k;
+  return { x: cx - w / 2, y: cy - h / 2, w, h, clip: { cx, cy, r: D / 2 } };
+}
+
 export function logoRect(data: PosterData, canvas: { w: number; h: number; bleed: number }) {
   if (!data.logo) return null;
   const p = data.logoPos;
@@ -198,6 +249,22 @@ export function limitLines(id: string, text: string) {
   return max ? text.split("\n").slice(0, max).join("\n") : text;
 }
 
+/** Outer height of a box (border + padding + lines), design px. Padding is compensated for thinner borders,
+ *  so the outer size always uses BOX_STYLE.border. */
+export function boxHeight(b: PosterBox) {
+  return b.pad[0] + b.pad[2] + BOX_STYLE.border * 2 + b.text.split("\n").length * b.lineHeight;
+}
+/** The info box rests on the times box with a fixed overlap, so it moves up when the times box gets more lines. */
+const INFO_OVER_TIMES = 18.6;
+export function boxDy(data: PosterData, b: PosterBox) {
+  if (b.id !== "info") return b.dy;
+  const times = data.boxes.find((x) => x.id === "times");
+  return times ? times.dy + boxHeight(times) - INFO_OVER_TIMES : b.dy;
+}
+
+/** Boxes whose text can not be edited. */
+export const FIXED_BOXES = ["title"];
+
 export function normalizePoster(d: PosterData): PosterData {
   const id: BgId = d.bg?.id === "full" ? "full" : "simple";
   const { style: _legacyStyle, ...rest } = d as PosterData & { style?: unknown }; // box style is fixed now
@@ -205,9 +272,16 @@ export function normalizePoster(d: PosterData): PosterData {
   return {
     ...rest,
     bg: { id, zoom: 1, panX: 0, panY: 0 }, // the illustration is fixed: no crop/zoom adjustments
+    logo: DEFAULT_LOGO, // fixed
     logoPos: DEFAULT_LOGO_POS, // fixed: centred in the lens
+    // older projects could replace the main logo: a custom one moves to the second lens
+    logo2: d.logo2 ?? (d.logo && d.logo.src !== DEFAULT_LOGO.src ? d.logo : null),
+    logo2Scale: clamp(d.logo2Scale ?? 1, LOGO2_SCALE_RANGE, 1),
     // boxes are fixed (position, size, padding): only their text comes from the saved data
-    boxes: DEFAULT_POSTER.boxes.map((def) => ({ ...def, text: limitLines(def.id, (d.boxes?.find((b) => b.id === def.id)?.text ?? def.text).replace(/\b2026(?=\.\d)/g, "2027")) })),
+    // (the title box is fixed too)
+    boxes: DEFAULT_POSTER.boxes.map((def) =>
+      FIXED_BOXES.includes(def.id) ? def : { ...def, text: limitLines(def.id, (d.boxes?.find((b) => b.id === def.id)?.text ?? def.text).replace(/\b2026(?=\.\d)/g, "2027")) },
+    ),
   };
 }
 

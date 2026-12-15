@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 import { forwardRef } from "react";
-import { BOX_STYLE, boxBorder, LENS, bgImage, bgRect, lensRect, logoRect, splitRuns, type PosterBox, type PosterData } from "@/lib/poster";
+import { BOX_STYLE, boxBorder, boxDy, LENS, LENS2, bgImage, bgRect, lens2Rect, lensRect, logo2Rect, logoRect, splitRuns, type PosterBox, type PosterData } from "@/lib/poster";
 
 // Google Sans for Latin/digits/punctuation, Pretendard for Hangul. Each run is its own span so the
 // print PDF can place every run exactly where the browser put it.
@@ -16,12 +16,12 @@ type Props = {
   guides?: boolean;
 };
 
-function boxPosition(b: PosterBox, bleed: number): React.CSSProperties {
+function boxPosition(b: PosterBox, dy: number, bleed: number): React.CSSProperties {
   const pos: React.CSSProperties = {};
   if (b.anchor[1] === "l") pos.left = bleed + b.dx;
   else pos.right = bleed + b.dx;
-  if (b.anchor[0] === "t") pos.top = bleed + b.dy;
-  else pos.bottom = bleed + b.dy;
+  if (b.anchor[0] === "t") pos.top = bleed + dy;
+  else pos.bottom = bleed + dy;
   return pos;
 }
 
@@ -34,6 +34,8 @@ const Poster = forwardRef<HTMLDivElement, Props>(function Poster({ data, canvas,
   const bg = bgRect(data, W, H, img);
   const lens = lensRect(canvas);
   const logo = logoRect(data, canvas);
+  const logo2 = logo2Rect(data, canvas);
+  const lens2 = lens2Rect(canvas);
   const style = BOX_STYLE;
 
   return (
@@ -46,6 +48,62 @@ const Poster = forwardRef<HTMLDivElement, Props>(function Poster({ data, canvas,
         style={{ position: "absolute", left: bg.x, top: bg.y, width: bg.w, height: bg.h, maxWidth: "none", userSelect: "none" }}
       />
 
+      {/* second lens with the extra logo — drawn first, so the main lens covers its hose */}
+      {logo2 && data.logo2 && (
+        <>
+          {/* rotated around the white circle's centre */}
+          <div
+            style={{
+              position: "absolute",
+              left: lens2.x,
+              top: lens2.y,
+              width: lens2.w,
+              height: lens2.h,
+              transform: lens2.rot ? `rotate(${lens2.rot}deg)` : undefined,
+              transformOrigin: `${lens2.cx - lens2.x}px ${lens2.cy - lens2.y}px`,
+              pointerEvents: "none",
+            }}
+          >
+            <img
+              src={LENS2.src}
+              alt=""
+              draggable={false}
+              style={{ display: "block", width: "100%", height: "100%", maxWidth: "none", userSelect: "none" }}
+            />
+          </div>
+          {/* cropped to the lens's white circle */}
+          <div
+            style={{
+              position: "absolute",
+              left: logo2.clip.cx - logo2.clip.r,
+              top: logo2.clip.cy - logo2.clip.r,
+              width: logo2.clip.r * 2,
+              height: logo2.clip.r * 2,
+              borderRadius: "50%",
+              overflow: "hidden",
+            }}
+          >
+            <img
+              data-logo
+              data-field="logo"
+              src={data.logo2.src}
+              alt=""
+              draggable={false}
+              style={{
+                position: "absolute",
+                left: logo2.x - (logo2.clip.cx - logo2.clip.r),
+                top: logo2.y - (logo2.clip.cy - logo2.clip.r),
+                width: logo2.w,
+                height: logo2.h,
+                maxWidth: "none",
+                cursor: "pointer",
+                userSelect: "none",
+              }}
+            />
+          </div>
+        </>
+      )}
+
       {/* lens: fixed to the top-right corner, in front of the illustration; the logo sits inside it */}
       <img
         data-lens
@@ -57,12 +115,10 @@ const Poster = forwardRef<HTMLDivElement, Props>(function Poster({ data, canvas,
 
       {logo && data.logo && (
         <img
-          data-logo
-          data-field="logo"
           src={data.logo.src}
           alt=""
           draggable={false}
-          style={{ position: "absolute", left: logo.x, top: logo.y, width: logo.w, height: logo.h, maxWidth: "none", cursor: "pointer", userSelect: "none" }}
+          style={{ position: "absolute", left: logo.x, top: logo.y, width: logo.w, height: logo.h, maxWidth: "none", userSelect: "none", pointerEvents: "none" }}
         />
       )}
 
@@ -73,7 +129,7 @@ const Poster = forwardRef<HTMLDivElement, Props>(function Poster({ data, canvas,
           data-field={`box-${i}-text`}
           style={{
             position: "absolute",
-            ...boxPosition(b, canvas.bleed),
+            ...boxPosition(b, boxDy(data, b), canvas.bleed),
             boxSizing: "border-box",
             border: `${boxBorder(b.id)}px solid ${style.stroke}`,
             background: style.fill,

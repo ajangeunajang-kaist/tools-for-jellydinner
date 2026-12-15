@@ -8,7 +8,6 @@ import Poster from "./Poster";
 import {
   BG_IDS,
   BUILTIN_BG,
-  DEFAULT_LOGO,
   DEFAULT_POSTER,
   PRINT_SIZES,
   BLEED_MM,
@@ -18,6 +17,7 @@ import {
   BOX_MAX_LINES,
   BOX_MAX_W,
   limitLines,
+  LOGO2_SCALE_RANGE,
   type Format,
   type PosterBox,
   type PosterData,
@@ -31,6 +31,7 @@ import {
   Field,
   FileInput,
   Footer,
+  Range,
   Section,
   btnCls,
   btnOnCls,
@@ -48,9 +49,9 @@ const WEB_PRESETS: [number, number, string][] = [
 ];
 // editor order / names (the boxes array order is the stacking order: info is drawn above times)
 const BOX_SECTIONS: [string, string][] = [
-  ["title", "박스 1 · 제목"],
-  ["info", "박스 2 · 일자·장소"],
-  ["times", "박스 3 · 시간"],
+  // 박스 1 (제목) is fixed — see FIXED_BOXES
+  ["info", "안무·일자·장소"],
+  ["times", "시간"],
 ];
 
 const tabCls = "rounded-md px-3 py-2 text-sm text-neutral-500 transition-colors hover:text-neutral-900 dark:hover:text-neutral-100";
@@ -268,51 +269,42 @@ export default function PosterEditor() {
           </div>
         </Section>
 
-        <Section title="우상단 로고">
+        <Section title="우상단 로고 추가">
           <div className="flex items-center gap-3">
-            <div className="flex h-16 w-16 items-center justify-center rounded-full border border-neutral-200 bg-white p-2 dark:border-neutral-800">
-              {data.logo ? (
-                <img
-                  src={data.logo.src}
-                  alt=""
-                  className="max-h-full max-w-full"
-                />
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-neutral-200 bg-white p-2 dark:border-neutral-800">
+              {data.logo2 ? (
+                <img src={data.logo2.src} alt="" className="max-h-full max-w-full" />
               ) : (
                 <span className="text-xs text-neutral-400">없음</span>
               )}
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {data.logo !== DEFAULT_LOGO &&
-                data.logo?.src !== DEFAULT_LOGO.src && (
-                  <button
-                    className={btnCls}
-                    onClick={() =>
-                      setData((d) => ({ ...d, logo: DEFAULT_LOGO }))
-                    }
-                  >
-                    기본 로고로
-                  </button>
-                )}
-              {data.logo && (
-                <button
-                  className={btnCls}
-                  onClick={() => setData((d) => ({ ...d, logo: null }))}
-                >
-                  로고 빼기
-                </button>
-              )}
-            </div>
+            {data.logo2 && (
+              <button className={btnCls} onClick={() => setData((d) => ({ ...d, logo2: null }))}>
+                로고 빼기
+              </button>
+            )}
           </div>
           <FileInput
             id="logo"
-            label="로고 교체"
+            label={data.logo2 ? "로고 교체" : "로고 추가"}
             accept="image/png,image/svg+xml,image/jpeg,image/webp"
-            hint="배경이 투명한 PNG 또는 SVG 로고를 권장"
+            hint="국립현대무용단 로고 아래에 렌즈가 하나 더 생기고 그 안에 들어가요. 배경이 투명한 PNG 또는 SVG 파일의 원형 로고 권장"
             onFile={async (f) => {
               const img = await loadImageFile(f, 2000);
-              setData((d) => ({ ...d, logo: img }));
+              setData((d) => ({ ...d, logo2: img }));
             }}
           />
+          {data.logo2 && (
+            <div className="space-y-2">
+              <Range label="로고 크기" value={data.logo2Scale} min={LOGO2_SCALE_RANGE[0]} max={LOGO2_SCALE_RANGE[1]} step={0.01} onChange={(v) => setData((d) => ({ ...d, logo2Scale: v }))} />
+              <span className="block text-xs text-neutral-500">렌즈의 흰 원 밖으로 나가는 부분은 잘려요.</span>
+              {data.logo2Scale !== 1 && (
+                <button className={btnCls} onClick={() => setData((d) => ({ ...d, logo2Scale: 1 }))}>
+                  기본 크기로
+                </button>
+              )}
+            </div>
+          )}
         </Section>
 
         {BOX_SECTIONS.map(([id, title]) => {

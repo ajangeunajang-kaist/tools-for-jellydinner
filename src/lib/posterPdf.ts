@@ -1,7 +1,7 @@
-import { PDFDocument, cmyk, type PDFImage, type PDFPage, type PDFFont } from "pdf-lib";
+import { PDFDocument, appendBezierCurve, clip, closePath, cmyk, concatTransformationMatrix, endPath, moveTo, popGraphicsState, pushGraphicsState, type PDFImage, type PDFPage, type PDFFont } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import { fetchBytes } from "./image";
-import { BLEED_MM, BOX_STYLE, boxBorder, LENS, PRINT_SIZES, VECTOR_CMYK, bgImage, bgRect, lensRect, logoRect, type ImgRef, type PosterData, type PrintSize } from "./poster";
+import { BLEED_MM, BOX_STYLE, boxBorder, LENS, LENS2, PRINT_SIZES, VECTOR_CMYK, bgImage, bgRect, lens2Rect, lensRect, logo2Rect, logoRect, type ImgRef, type PosterData, type PrintSize } from "./poster";
 
 export type TrimMm = { w: number; h: number };
 
@@ -9,7 +9,8 @@ const MM = 72 / 25.4;
 
 /** #RRGGBB → CMYK (0..1). Black/white and our own artwork colours map to clean print values. */
 export function hexToCmyk(hex: string) {
-  const h = hex.toLowerCase();
+  let h = hex.trim().toLowerCase();
+  if (/^#[0-9a-f]{3}$/.test(h)) h = `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}`; // #fff → #ffffff
   const known = VECTOR_CMYK[h];
   if (known) return cmyk(...known);
   const r = parseInt(h.slice(1, 3), 16) / 255;
@@ -26,24 +27,45 @@ async function embedRaster(doc: PDFDocument, src: string): Promise<PDFImage> {
   return isPng ? doc.embedPng(bytes) : doc.embedJpg(bytes);
 }
 
+/** `.cls { prop: value; … }` rules from an SVG's <style> blocks → { cls: { prop: value } }. */
+function svgClassStyles(svg: Document) {
+  const out: Record<string, Record<string, string>> = {};
+  const css = Array.from(svg.querySelectorAll("style")).map((s) => s.textContent || "").join("\n");
+  for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    const decls: Record<string, string> = {};
+    for (const d of m[2].split(";")) {
+      const i = d.indexOf(":");
+      if (i > 0) decls[d.slice(0, i).trim()] = d.slice(i + 1).trim();
+    }
+    for (const sel of m[1].split(",")) {
+      const c = sel.trim().match(/^\.([\w-]+)$/)?.[1];
+      if (c) out[c] = { ...out[c], ...decls };
+    }
+  }
+  return out;
+}
+
 /** Draw one of our own path-only SVGs as vectors. Falls back to raster for anything else. */
 async function drawArt(doc: PDFDocument, page: PDFPage, img: ImgRef, x: number, yTop: number, w: number, h: number) {
   if (img.vector) {
     const svg = new DOMParser().parseFromString(await (await fetch(img.src)).text(), "image/svg+xml");
     const vb = (svg.documentElement.getAttribute("viewBox") || `0 0 ${img.w} ${img.h}`).split(/[\s,]+/).map(Number);
     const scale = w / vb[2];
+    const classes = svgClassStyles(svg);
     for (const p of Array.from(svg.querySelectorAll("path"))) {
       const d = p.getAttribute("d");
       if (!d) continue;
-      const fill = p.getAttribute("fill") || "#000000";
-      const stroke = p.getAttribute("stroke");
+      // presentation attributes, or (Illustrator export) the properties of the path's CSS classes
+      const prop = (name: string) => p.getAttribute(name) ?? (p.getAttribute("class") || "").split(/\s+/).map((c) => classes[c]?.[name]).find((v) => v != null) ?? null;
+      const fill = prop("fill") || "#000000";
+      const stroke = prop("stroke");
       page.drawSvgPath(d, {
         x: x - vb[0] * scale,
         y: yTop + vb[1] * scale,
         scale,
         color: fill === "none" ? undefined : hexToCmyk(fill),
         borderColor: stroke && stroke !== "none" ? hexToCmyk(stroke) : undefined,
-        borderWidth: stroke && stroke !== "none" ? Number(p.getAttribute("stroke-width") || 1) * scale : 0,
+        borderWidth: stroke && stroke !== "none" ? parseFloat(prop("stroke-width") || "1") * scale : 0,
       });
     }
     return;
@@ -110,7 +132,37 @@ export async function buildPosterPdf(
   page.drawImage(bgImg, { x: bg.x * k, y: Y(bg.y + bg.h), width: bg.w * k, height: bg.h * k });
 
   /* 2. logo */
-  /* 2a. lens overlay — vector */
+  /* 2a. second lens + extra logo, behind the main lens */
+  const l2 = logo2Rect(data, canvas);
+  if (l2 && data.logo2) {
+    const lens2 = lens2Rect(canvas);
+    page.pushOperators(pushGraphicsState());
+    if (lens2.rot) {
+      // clockwise on screen = negative angle in PDF space (y up), around the ring's centre
+      const a = (-lens2.rot * Math.PI) / 180;
+      const [px, py] = [lens2.cx * k, Y(lens2.cy)];
+      const [c, sn] = [Math.cos(a), Math.sin(a)];
+      page.pushOperators(concatTransformationMatrix(c, sn, -sn, c, px - c * px + sn * py, py - sn * px - c * py));
+    }
+    await drawArt(doc, page, LENS2, lens2.x * k, Y(lens2.y), lens2.w * k, lens2.h * k);
+    page.pushOperators(popGraphicsState());
+    // logo, cropped to the white circle
+    const [ccx, ccy, r, q] = [l2.clip.cx * k, Y(l2.clip.cy), l2.clip.r * k, l2.clip.r * k * 0.5522847];
+    page.pushOperators(
+      pushGraphicsState(),
+      moveTo(ccx + r, ccy),
+      appendBezierCurve(ccx + r, ccy + q, ccx + q, ccy + r, ccx, ccy + r),
+      appendBezierCurve(ccx - q, ccy + r, ccx - r, ccy + q, ccx - r, ccy),
+      appendBezierCurve(ccx - r, ccy - q, ccx - q, ccy - r, ccx, ccy - r),
+      appendBezierCurve(ccx + q, ccy - r, ccx + r, ccy - q, ccx + r, ccy),
+      closePath(),
+      clip(),
+      endPath(),
+    );
+    await drawArt(doc, page, data.logo2, l2.x * k, Y(l2.y), l2.w * k, l2.h * k);
+    page.pushOperators(popGraphicsState());
+  }
+  /* 2b. lens overlay — vector */
   const lens = lensRect(canvas);
   await drawArt(doc, page, LENS, lens.x * k, Y(lens.y), lens.w * k, lens.h * k);
 
