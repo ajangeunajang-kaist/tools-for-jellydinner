@@ -297,7 +297,6 @@ export default function PosterEditor() {
           {data.logo2 && (
             <div className="space-y-2">
               <Range label="로고 크기" value={data.logo2Scale} min={LOGO2_SCALE_RANGE[0]} max={LOGO2_SCALE_RANGE[1]} step={0.01} onChange={(v) => setData((d) => ({ ...d, logo2Scale: v }))} />
-              <span className="block text-xs text-neutral-500">렌즈의 흰 원 밖으로 나가는 부분은 잘려요.</span>
               {data.logo2Scale !== 1 && (
                 <button className={btnCls} onClick={() => setData((d) => ({ ...d, logo2Scale: 1 }))}>
                   기본 크기로
